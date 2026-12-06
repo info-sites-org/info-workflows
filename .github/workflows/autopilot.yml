@@ -47,6 +47,7 @@ jobs:
       - name: Install
         run: |
           pip install -q -r agent/requirements.txt
+          python -m playwright install --with-deps chromium  # pages drawn by JavaScript (info-agent I-050)
           printf '%s' "$GOOGLE_KEY" > agent/.env.google.json
         env:
           GOOGLE_KEY: ${{ secrets.GOOGLE_KEY }}
