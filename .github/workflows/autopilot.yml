@@ -21,7 +21,7 @@ permissions:
 
 jobs:
   run:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04              # Playwright has no Chromium for ubuntu-latest (26.04) yet; run of 2026-12-07 failed
     timeout-minutes: 300
     env:
       PROFESSIONALIZE_BASE_URL: ${{ secrets.PROFESSIONALIZE_BASE_URL }}
