@@ -1,6 +1,7 @@
 # The Info Agent's daily run and weekly report (info-agent DECISIONS.md I-040). Every day it drafts each
 # site's new pages from checked facts and saves them on the agent blog for an owner's review; on Mondays it
-# also saves the week's report there. Nothing here publishes a page: an owner reviews every draft (I-026).
+# also saves the week's report there. A page publishes once an owner accepts it (I-026, I-052), or by itself once
+# owners accepted 95% of the last 50 pages unchanged, 1 in 20 still waiting for an owner (I-054).
 name: Autopilot
 
 on:
@@ -56,7 +57,8 @@ jobs:
 
       - name: Carry out the owners' replies
         # An owner's "accept PAGE" or "reject PAGE because WHY" on a review post: accepted pages are committed,
-        # deployed and proved served, and every reply is answered on the agent blog (info-agent I-052).
+        # deployed and proved served, and every reply is answered on the agent blog (info-agent I-052). Once owners
+        # accepted 95% of the last 50 pages unchanged, it also publishes the drafts no owner rejected (I-054).
         if: github.event_name == 'schedule' || inputs.job == 'daily'
         working-directory: agent
         run: python -m info_agent reviews || echo "::error::the owners' replies were not all carried out"
