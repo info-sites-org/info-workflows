@@ -22,7 +22,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-24.04              # Playwright has no Chromium for ubuntu-latest (26.04) yet; run of 2026-12-07 failed
-    timeout-minutes: 300
+    timeout-minutes: 330
     env:
       PROFESSIONALIZE_BASE_URL: ${{ secrets.PROFESSIONALIZE_BASE_URL }}
       PROFESSIONALIZE_API_SERVICE_KEY: ${{ secrets.PROFESSIONALIZE_API_SERVICE_KEY }}
@@ -31,6 +31,8 @@ jobs:
       WORDPRESS_API_CLIENT_SECRET: ${{ secrets.WORDPRESS_API_CLIENT_SECRET }}
       WORDPRESS_API_USERNAME: ${{ secrets.WORDPRESS_API_USERNAME }}
       WORDPRESS_API_PASSWORD: ${{ secrets.WORDPRESS_API_PASSWORD }}
+      GITHUB_INFO_REPOS_PAT: ${{ secrets.INFO_REPOS_PAT }}   # to deploy the pages an owner accepted (info-agent I-052)
+      BUNNY_API_KEY: ${{ secrets.BUNNY_API_KEY }}
     steps:
       - name: Check out the agent
         uses: actions/checkout@v5
@@ -52,16 +54,29 @@ jobs:
         env:
           GOOGLE_KEY: ${{ secrets.GOOGLE_KEY }}
 
+      - name: Carry out the owners' replies
+        # An owner's "accept PAGE" or "reject PAGE because WHY" on a review post: accepted pages are committed,
+        # deployed and proved served, and every reply is answered on the agent blog (info-agent I-052).
+        if: github.event_name == 'schedule' || inputs.job == 'daily'
+        working-directory: agent
+        run: python -m info_agent reviews || echo "::error::the owners' replies were not all carried out"
+
       - name: Draft the day's pages
         if: github.event_name == 'schedule' || inputs.job == 'daily'
         working-directory: agent
         run: |
+          # The sites draft side by side, each starting no new page after 230 minutes: one after the other,
+          # aspose.info alone used the job's whole time on 2026-12-07 and koinize.info never ran.
+          for file in sites/*.yaml; do
+            site=$(basename "$file" .yaml)
+            ( python -m info_agent daily "$site" --minutes 230 > "/tmp/$site.log" 2>&1; echo $? > "/tmp/$site.exit" ) &
+          done
+          wait
           failed=0
           for file in sites/*.yaml; do
             site=$(basename "$file" .yaml)
-            echo "::group::$site"
-            python -m info_agent daily "$site" || { echo "::error::the daily run failed on $site"; failed=1; }
-            echo "::endgroup::"
+            echo "::group::$site"; cat "/tmp/$site.log"; echo "::endgroup::"
+            [ "$(cat "/tmp/$site.exit")" = 0 ] || { echo "::error::the daily run failed on $site"; failed=1; }
           done
           echo "FAILED=$failed" >> "$GITHUB_ENV"
 
@@ -77,6 +92,11 @@ jobs:
       - name: Keep the drafts in the agent repo
         if: always()
         working-directory: agent
+        env:                            # a rebase onto commits pushed meanwhile needs a committer (run of 2026-12-07)
+          GIT_AUTHOR_NAME: Info Agent
+          GIT_AUTHOR_EMAIL: info-agent@users.noreply.github.com
+          GIT_COMMITTER_NAME: Info Agent
+          GIT_COMMITTER_EMAIL: info-agent@users.noreply.github.com
         run: |
           rm -f .env.google.json
           for dir in drafts reviews; do [ -d "$dir" ] && git add "$dir"; done  # one missing folder stops a joint add

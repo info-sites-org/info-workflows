@@ -63,6 +63,9 @@ jobs:
           if [ "$ENVIRONMENT" = qa ] || ! grep -q '^live: *true' "agent/sites/$SITE.yaml"; then
             export HUGO_PARAMS_NOINDEX=true
           fi
+          # The site's own files win, as on every import: pages an owner accepted since (info-agent I-052).
+          own=$(sed -n 's/^own_files: *\([^ #]*\).*/\1/p' "agent/sites/$SITE.yaml")
+          if [ -n "$own" ] && [ -d "agent/$own" ]; then cp -r "agent/$own/." site/; fi
           hugo -s site --themesDir "$GITHUB_WORKSPACE/agent/themes" --minify -d "$GITHUB_WORKSPACE/public"
           mkdir -p public/.well-known
           # What this build is, so the agent can prove the bucket serves it.
