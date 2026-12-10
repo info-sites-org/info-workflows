@@ -38,7 +38,14 @@ jobs:
           token: ${{ secrets.INFO_REPOS_PAT }}
           path: agent
 
+      - name: Read the profile
+        id: profile
+        run: |
+          # A site with `site_repo: none` (websites.aspose.info) is only the agent's own files.
+          if grep -q '^site_repo: *none' "agent/sites/$SITE.yaml"; then echo "own_only=true" >> "$GITHUB_OUTPUT"; fi
+
       - name: Check out the site
+        if: steps.profile.outputs.own_only != 'true'
         uses: actions/checkout@v5
         with:
           repository: info-sites-org/${{ inputs.site }}
@@ -65,12 +72,15 @@ jobs:
           fi
           # The site's own files win, as on every import: pages an owner accepted since (info-agent I-052).
           own=$(sed -n 's/^own_files: *\([^ #]*\).*/\1/p' "agent/sites/$SITE.yaml")
+          mkdir -p site
           if [ -n "$own" ] && [ -d "agent/$own" ]; then cp -r "agent/$own/." site/; fi
+          # The commit the agent proves the bucket serves: the site repo's, or the agent's for a site of its own files.
+          if [ -d site/.git ]; then commit=$(git -C site rev-parse HEAD); else commit=$(git -C agent rev-parse HEAD); fi
           hugo -s site --themesDir "$GITHUB_WORKSPACE/agent/themes" --minify -d "$GITHUB_WORKSPACE/public"
           mkdir -p public/.well-known
           # What this build is, so the agent can prove the bucket serves it.
           jq -n --arg site "$SITE" --arg environment "$ENVIRONMENT" \
-            --arg site_commit "$(git -C site rev-parse HEAD)" --arg agent_commit "$(git -C agent rev-parse HEAD)" \
+            --arg site_commit "$commit" --arg agent_commit "$(git -C agent rev-parse HEAD)" \
             --arg run "$GITHUB_RUN_ID" --arg built "$(date -u +%FT%TZ)" \
             '{site: $site, environment: $environment, site_commit: $site_commit, agent_commit: $agent_commit, run: $run, built: $built}' \
             > public/.well-known/info-agent.json
